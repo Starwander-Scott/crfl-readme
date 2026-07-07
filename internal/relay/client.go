@@ -535,9 +535,11 @@ func (c *Client) portForSlot(slot int) int {
 	if len(c.assignedPorts) == 0 {
 		return 0
 	}
-	// The listener only serves its own assigned slot. Use the first port
-	// as the local port, with the understanding that slots map to ports
-	// at corresponding list indices when multiple explicit ports are given.
+	// Single-port listener: always use the only port regardless of slot index.
+	// The slot was already used by crfls to route to this listener.
+	if len(c.assignedPorts) == 1 {
+		return c.assignedPorts[0]
+	}
 	if slot < len(c.assignedPorts) {
 		return c.assignedPorts[slot]
 	}
@@ -552,6 +554,9 @@ func (c *Client) heartbeat() {
 	for {
 		select {
 		case <-ticker.C:
+			if c.codec == nil {
+				return
+			}
 			if err := c.codec.WriteFrame(protocol.EncodePing()); err != nil {
 				c.signalReconnect()
 				return
