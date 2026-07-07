@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>crfl dashboard</title>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--border:#30363d;--text:#c9d1d9;--muted:#8b949e;--green:#3fb950;--blue:#58a6ff;--orange:#d29922;--red:#f85149;--purple:#a371f7}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);padding:24px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+h1{font-size:20px;font-weight:600;letter-spacing:-0.3px}
+h1 span{color:var(--green)}
+.status-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--green);box-shadow:0 0 6px var(--green)}
+.status-dot.err{background:var(--red);box-shadow:0 0 6px var(--red)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:24px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:16px}
+.card .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.card .value{font-size:22px;font-weight:700;margin-top:4px}
+.card .value.green{color:var(--green)}
+.card .value.blue{color:var(--blue)}
+.card .value.purple{color:var(--purple)}
+.card .value.orange{color:var(--orange)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:24px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--border);font-size:13px}
+th{color:var(--muted);font-weight:600;text-transform:uppercase;font-size:11px;letter-spacing:.5px;background:rgba(255,255,255,0.03)}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(255,255,255,0.02)}
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
+.tag.listener{background:rgba(163,113,247,0.15);color:var(--purple)}
+.tag.forwarder{background:rgba(88,166,255,0.15);color:var(--blue)}
+.tag.tcp{background:rgba(63,185,80,0.15);color:var(--green)}
+.tag.udp{background:rgba(210,153,41,0.15);color:var(--orange)}
+.tag.tcp\+udp{background:rgba(88,166,255,0.15);color:var(--blue)}
+.section-title{font-size:15px;font-weight:600;margin:20px 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;display:flex;justify-content:space-between;align-items:center}
+.empty{color:var(--muted);padding:32px;text-align:center;background:var(--card);border:1px solid var(--border);border-radius:8px;font-size:13px}
+.slot-owner{color:var(--green);font-weight:600}
+.slot-idle{color:var(--muted)}
+.bytes{font-family:"SF Mono","Cascadia Code",Consolas,monospace}
+.refresh{font-size:11px;color:var(--muted)}
+footer{text-align:center;margin-top:32px;font-size:11px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="status-dot" id="dot"></span>crfl <span>dashboard</span></h1>
+  <div class="refresh">refresh in <strong id="tick">3</strong>s</div>
+</header>
+<div class="grid" id="cards"></div>
+<div class="section-title">slots <span class="refresh" id="updated"></span></div>
+<div id="slots"></div>
+<div class="section-title">clients</div>
+<div id="clients"></div>
+<footer>crfl relay server</footer>
+<script>
+const $=s=>document.querySelector(s);
+async function fetchJSON(u){let r=await fetch(u);return r.json()}
+function bytes(n){if(!n)return"0 B";let u=["B","KB","MB","GB","TB"],i=Math.min(Math.floor(Math.log(n)/Math.log(1024)),u.length-1);return(n/Math.pow(1024,i)).toFixed(i>0?1:0)+" "+u[i]}
+async function refresh(){
+  try{
+    $("#dot").className="status-dot";
+    let[s,cs,sl]=await Promise.all([fetchJSON("/api/status"),fetchJSON("/api/clients"),fetchJSON("/api/slots")]);
+    $("#cards").innerHTML=
+      '<div class="card"><div class="label">uptime</div><div class="value green">'+s.uptime+'</div></div>'+
+      '<div class="card"><div class="label">clients</div><div class="value blue">'+s.total_clients+'</div></div>'+
+      '<div class="card"><div class="label">active slots</div><div class="value purple">'+s.active_slots+'/'+s.max_slots+'</div></div>'+
+      '<div class="card"><div class="label">bytes relayed</div><div class="value orange">'+bytes(s.bytes_relayed)+'</div></div>'+
+      '<div class="card"><div class="label">tun mode</div><div class="value '+(s.tun_mode?'green':'')+'">'+(s.tun_mode?'on':'off')+'</div></div>'+
+      '<div class="card"><div class="label">listen</div><div class="value" style="font-size:14px">'+s.listen_addr+'</div></div>';
+    if(!sl||sl.length===0){$("#slots").innerHTML='<div class="empty">no slots configured</div>'}
+    else{
+      let h='<table><tr><th>#</th><th>owner</th><th>vip</th><th>tun</th><th>peers</th></tr>';
+      for(let x of sl){
+        h+='<tr><td>'+x.index+'</td>'+
+          (x.owner_id?'<td><span class="slot-owner">lis #'+x.owner_id+'</span></td>':'<td><span class="slot-idle">free</span></td>')+
+          '<td class="bytes">'+(x.vip||'--')+'</td>'+
+          '<td>'+(x.has_tun?'<span class="tag tcp">yes</span>':'<span class="slot-idle">no</span>')+'</td>'+
+          '<td>'+(x.peers.length?x.peers.map(function(p){return'<span class="tag forwarder">#'+p.id+'</span> <span class="tag '+p.proto.replace('+','')+'">'+p.proto+'</span> '+p.ports.join(',')}).join(' '):'<span class="slot-idle">none</span>')+'</td></tr>';
+      }
+      $("#slots").innerHTML=h+'</table>';
+    }
+    if(!cs||cs.length===0){$("#clients").innerHTML='<div class="empty">no clients connected</div>'}
+    else{
+      let h='<table><tr><th>id</th><th>role</th><th>slot</th><th>proto</th><th>ports</th><th>remote</th><th>connected</th><th>ping</th></tr>';
+      for(let c of cs){
+        let pt=c.proto.replace('+','');
+        h+='<tr><td>'+c.id+'</td>'+
+          '<td><span class="tag '+c.role+'">'+c.role+'</span></td>'+
+          '<td>'+(c.slot>=0?c.slot:'--')+'</td>'+
+          '<td><span class="tag '+pt+'">'+c.proto+'</span></td>'+
+          '<td class="bytes">'+(c.ports&&c.ports.length?c.ports.join(', '):'--')+'</td>'+
+          '<td>'+c.remote+'</td>'+
+          '<td>'+c.connected_at+'</td>'+
+          '<td>'+c.last_ping+'</td></tr>';
+      }
+      $("#clients").innerHTML=h+'</table>';
+    }
+    $("#updated").textContent='updated '+new Date().toLocaleTimeString();
+  }catch(e){$("#dot").className="status-dot err";console.error(e)}
+}
+let n=3;setInterval(function(){n--;if(n<=0){n=3;refresh()}$("#tick").textContent=n},1000);
+refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Binaries
+*.exe
+*.exe~
+*.test
+*.out
+crfls
+crflc
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Go
+vendor/
