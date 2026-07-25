@@ -3,8 +3,8 @@
 *.exe~
 *.test
 *.out
-crfls
-crflc
+/crfls
+/crflc
 
 # IDE
 .idea/
